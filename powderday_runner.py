@@ -165,6 +165,9 @@ def run_powderday(
     powderday_repo: Optional[os.PathLike[str] | str] = None,
     parameters_master_template: Optional[os.PathLike[str] | str] = None,
     parameters_model_template: Optional[os.PathLike[str] | str] = None,
+    dust_dir: Optional[os.PathLike[str] | str] = None,
+    dust_file: str = "d03_3.1_6.0_A.hdf5",
+    pah: bool = True,
     synthesizer_parameters: Optional[Mapping[str, Any]] = None,
     master_overrides: Optional[Mapping[str, Any]] = None,
     model_overrides: Optional[Mapping[str, Any]] = None,
@@ -186,6 +189,15 @@ def run_powderday(
             falling back to the Powderday checkout's template.
         parameters_model_template: Optional model-parameter template. Defaults
             similarly to ``parameters_model.py``.
+        dust_dir: Optional directory containing the selected Hyperion dust
+            file and, when ``pah`` is true, the ``big``, ``vsg``, and ``usg``
+            PAH dust files. When supplied, this overrides the template's
+            ``dustdir`` and ``dustfile`` values.
+        dust_file: Main Hyperion dust HDF5 filename. Defaults to the Draine
+            Milky Way model used by the Powderday template.
+        pah: Whether to enable Powderday's PAH dust components. If enabled,
+            ``big.hdf5``, ``vsg.hdf5``, and ``usg.hdf5`` must exist in
+            ``dust_dir``.
         synthesizer_parameters: Optional metadata from the Synthesizer workflow
             (suite, galaxy ID, snapshot number, redshift, masses, etc.). Stored
             in ``run_metadata.json`` and used to make the output name unique.
@@ -255,6 +267,28 @@ def run_powderday(
         "IMAGING": False,
     }
     master_values.update(master_overrides or {})
+    if dust_dir is not None:
+        dust_path = Path(dust_dir).expanduser().resolve()
+        required_dust_files = [dust_path / dust_file]
+        if pah:
+            required_dust_files.extend(
+                dust_path / f"{component}.hdf5"
+                for component in ("big", "vsg", "usg")
+            )
+        missing_dust_files = [path for path in required_dust_files if not path.is_file()]
+        if missing_dust_files:
+            missing_list = "\n".join(str(path) for path in missing_dust_files)
+            raise FileNotFoundError(
+                "Required Powderday dust files were not found:\n"
+                f"{missing_list}\n"
+                "Generate the D03 file with hyperion_dust and place the PAH files "
+                "in dust_dir, or pass pah=False to disable PAH components."
+            )
+        master_values.update({
+            "dustdir": str(dust_path) + os.sep,
+            "dustfile": dust_file,
+            "PAH": pah,
+        })
 
     model_values = {
         "hydro_dir": str(snapshot_path.parent) + os.sep,
@@ -333,6 +367,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run Powderday on one HDF5 snapshot.")
     parser.add_argument("snapshot_hdf5", help="Exact path to the input HDF5 snapshot")
     parser.add_argument("output_dir", help="Directory for Powderday outputs")
+    parser.add_argument("--dust-dir", default=None, help="Directory containing Hyperion dust files")
+    parser.add_argument("--dust-file", default="d03_3.1_6.0_A.hdf5", help="Main dust HDF5 filename")
+    parser.add_argument("--no-pah", action="store_true", help="Disable Powderday PAH dust components")
     parser.add_argument(
         "--powderday-repo",
         default=None,
@@ -346,6 +383,9 @@ def main() -> None:
         snapshot_hdf5=args.snapshot_hdf5,
         output_dir=args.output_dir,
         powderday_repo=args.powderday_repo,
+        dust_dir=args.dust_dir,
+        dust_file=args.dust_file,
+        pah=not args.no_pah,
         run_name=args.run_name,
         timeout=args.timeout,
     )
