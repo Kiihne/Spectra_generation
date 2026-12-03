@@ -1,0 +1,31 @@
+{
+  "master_overrides": {
+    "IMAGING": false,
+    "SED": true,
+    "pd_source_dir": "/home/avery/Spectra_generation/powderday/"
+  },
+  "model_overrides": {
+    "Auto_TF_file": "RP-NoFB_snap121_Subfind_0_snap121_snap_121.0.logical",
+    "Auto_dustdens_file": "RP-NoFB_snap121_Subfind_0_snap121_snap_121.0.dustdens",
+    "PD_output_dir": "/home/avery/Spectra_generation/output_powderday/",
+    "hydro_dir": "/data/daxal/ProductionRuns/Renaissance/Rarepeak/NoFeedback/snapdir_121/",
+    "inputfile": "/home/avery/Spectra_generation/output_powderday/RP-NoFB_snap121_Subfind_0_snap121_snap_121.0.rtin",
+    "outputfile": "/home/avery/Spectra_generation/output_powderday/RP-NoFB_snap121_Subfind_0_snap121_snap_121.0.rtout",
+    "snapshot_name": "snap_121.0.hdf5",
+    "x_cent": 20090.635420326482,
+    "y_cent": 19896.148627713163,
+    "z_cent": 19615.979136987036
+  },
+  "output_dir": "/home/avery/Spectra_generation/output_powderday",
+  "output_sed": "/home/avery/Spectra_generation/output_powderday/RP-NoFB_snap121_Subfind_0_snap121_snap_121.0.rtout.sed",
+  "snapshot_hdf5": "/data/daxal/ProductionRuns/Renaissance/Rarepeak/NoFeedback/snapdir_121/snap_121.0.hdf5",
+  "synthesizer_parameters": {
+    "bh_mass": 852604679.7248038,
+    "galaxy_id": "snap121_Subfind_0",
+    "metric": "bh_mass",
+    "redshift": 14.849892626238567,
+    "snapshot": 121,
+    "stellar_mass": 174313187.18772894,
+    "suite": "RP-NoFB"
+  }
+}
