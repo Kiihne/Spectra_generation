@@ -290,6 +290,29 @@ def run_powderday(
     if not snapshot_path.is_file():
         raise FileNotFoundError(f"HDF5 snapshot does not exist: {snapshot_path}")
 
+    import h5py
+
+    with h5py.File(snapshot_path, "r") as snapshot:
+        if "PartType0/SneTracerField" in snapshot:
+            required_fields = {
+                "PartType0": ("GFM_Metallicity", "StarFormationRate"),
+                "PartType4": ("GFM_Metallicity", "GFM_StellarFormationTime"),
+                "PartType5": ("BH_Mass", "BH_Mdot"),
+            }
+            missing_fields = [
+                f"{group}/{field}"
+                for group, fields in required_fields.items()
+                if group in snapshot
+                for field in fields
+                if field not in snapshot[group]
+            ]
+            if missing_fields:
+                raise ValueError(
+                    "This SEEDZ snapshot is missing fields required by Powderday: "
+                    + ", ".join(missing_fields)
+                    + ". Run prepare_seedz_cutout first and pass its cutout path to run_powderday."
+                )
+
     repo_value = powderday_repo or os.environ.get("POWDAY_REPO") or DEFAULT_POWDERDAY_REPO
     repo_path = Path(repo_value).expanduser().resolve()
     frontend = repo_path / "pd_front_end.py"
