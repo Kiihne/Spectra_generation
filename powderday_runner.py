@@ -158,6 +158,71 @@ def _default_template(name: str, powderday_repo: Path) -> Path:
     raise FileNotFoundError(f"Could not find {name}; searched: {searched}")
 
 
+def prepare_seedz_cutout(
+    run_dir: os.PathLike[str] | str,
+    sink_pickle: os.PathLike[str] | str,
+    snapshot_number: int,
+    black_hole_id: int,
+    output_dir: os.PathLike[str] | str,
+    *,
+    half_kpc: float = 5.0,
+    window_myr: float = 1.0,
+    validate_reader: bool = True,
+    powderday_repo: Optional[os.PathLike[str] | str] = None,
+    python_executable: Optional[os.PathLike[str] | str] = None,
+) -> tuple[Path, tuple[float, float, float], float]:
+    """Build and validate a SEEDZ cutout, returning its path, centre and redshift."""
+    import h5py
+
+    run_path = Path(run_dir).expanduser().resolve()
+    sink_path = Path(sink_pickle).expanduser().resolve()
+    snapshot_number = int(snapshot_number)
+    black_hole_id = int(black_hole_id)
+    if not math.isfinite(half_kpc) or half_kpc <= 0 or not math.isfinite(window_myr) or window_myr <= 0:
+        raise ValueError("Cutout half-width and accretion window must be positive and finite.")
+    snapshot_path = run_path / f"snapdir_{snapshot_number:03d}" / f"snap_{snapshot_number:03d}.0.hdf5"
+    if not snapshot_path.is_file():
+        raise FileNotFoundError(f"Snapshot chunk not found: {snapshot_path}")
+    if not sink_path.is_file():
+        raise FileNotFoundError(f"Sink pickle not found: {sink_path}")
+
+    cutout_dir = Path(output_dir).expanduser().resolve()
+    if cutout_dir == run_path or run_path in cutout_dir.parents:
+        raise ValueError("The cutout directory must be outside the simulation run directory.")
+    cutout_dir.mkdir(parents=True, exist_ok=True)
+    cutout = cutout_dir / f"seedz_{snapshot_number:03d}_bh{black_hole_id}_{half_kpc:g}kpc_{window_myr:g}myr.hdf5"
+    scripts = PROJECT_DIR / "Aerepo_copies" / "PowderDay"
+    executable = str(python_executable or sys.executable)
+    if not cutout.exists():
+        subprocess.run([
+            executable, str(scripts / "make_seedz_cutout.py"),
+            "--run", str(run_path), "--pkl", str(sink_path),
+            "--snap", str(snapshot_number), "--bh-id", str(black_hole_id),
+            "--find-center", "--half", str(half_kpc), "--window", str(window_myr),
+            "--out", str(cutout),
+        ], check=True)
+
+    validation_command = [
+        executable, str(scripts / "validate_cutout.py"), "--cutout", str(cutout),
+        "--bh-id", str(black_hole_id), "--half", str(half_kpc),
+    ]
+    if validate_reader:
+        repo = Path(powderday_repo or os.environ.get("POWDAY_REPO") or DEFAULT_POWDERDAY_REPO).expanduser().resolve()
+        if not (repo / "pd_front_end.py").is_file():
+            raise FileNotFoundError(f"Powderday entry point not found: {repo / 'pd_front_end.py'}")
+        validation_command.extend(["--reader-repo", str(repo)])
+    subprocess.run(validation_command, check=True)
+    with h5py.File(cutout, "r") as handle:
+        expected_source = snapshot_path.parent / f"snap_{snapshot_number:03d}.*.hdf5"
+        if (os.path.realpath(handle.attrs.get("source", "")) != os.path.realpath(expected_source)
+                or os.path.realpath(handle.attrs.get("sink_pickle", "")) != str(sink_path)
+                or not math.isclose(float(handle.attrs.get("mdot_window_Myr", -1)), window_myr)):
+            raise ValueError(f"Cutout provenance does not match the requested inputs: {cutout}")
+        center = tuple(float(value) for value in handle.attrs["centre_code"])
+        redshift = float(handle["Header"].attrs["Redshift"])
+    return cutout, center, redshift
+
+
 def run_powderday(
     snapshot_hdf5: os.PathLike[str] | str,
     output_dir: os.PathLike[str] | str,
