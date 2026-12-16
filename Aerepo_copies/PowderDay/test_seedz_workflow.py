@@ -82,6 +82,52 @@ class SeedzWorkflowTest(unittest.TestCase):
             "def load(path): return Dataset()\n"
         )
 
+    def test_reader_validation_supplies_powderday_import_arguments(self):
+        with patch.dict(os.environ, {"PYTHONPATH": str(self.root)}):
+            cutout, _, _ = prepare_seedz_cutout(
+                self.run, self.sink_pickle, 1, 30, self.root / "cutouts", validate_reader=False
+            )
+        package = self.root / "stub_repo" / "powderday"
+        (package / "front_ends").mkdir(parents=True)
+        (package / "__init__.py").write_text(
+            "import sys\nsys.path.insert(0, sys.argv[1])\n"
+            "__import__(sys.argv[2])\n__import__(sys.argv[3])\n"
+        )
+        (package / "config.py").write_text("par = None\n")
+        (package / "front_ends" / "__init__.py").write_text("")
+        (package / "front_ends" / "arepo2pd.py").write_text(
+            "import numpy as np\n"
+            "class Values(np.ndarray):\n"
+            "    units = 'dimensionless'\n"
+            "class Data(dict):\n"
+            "    def __missing__(self, key): return np.ones(2).view(Values)\n"
+            "class Dataset:\n"
+            "    dataset_type = 'arepo_hdf5'\n"
+            "    def all_data(self): return Data()\n"
+            "def arepo_field_add(path, ds=None): return Dataset()\n"
+        )
+        script = ROOT / "Aerepo_copies" / "PowderDay" / "validate_cutout.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "--cutout", str(cutout), "--reader-repo", str(self.root / "stub_repo")],
+            env={**os.environ, "PYTHONPATH": str(self.root)}, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Validated Powderday field", result.stdout)
+
+    def test_raw_seedz_snapshot_is_rejected(self):
+        snapshot = self.run / "snapdir_001" / "snap_001.0.hdf5"
+        with self.assertRaisesRegex(ValueError, "prepare_seedz_cutout") as error:
+            run_powderday(snapshot, self.root / "output")
+        self.assertIn("PartType4/GFM_Metallicity", str(error.exception))
+        self.assertFalse((self.root / "output").exists())
+
+    def test_other_snapshots_are_not_rejected_as_seedz(self):
+        snapshot = self.root / "other.hdf5"
+        with h5py.File(snapshot, "w") as handle:
+            handle.create_group("PartType0")
+        with self.assertRaisesRegex(FileNotFoundError, "Powderday entry point"):
+            run_powderday(snapshot, self.root / "output", powderday_repo=self.root / "missing")
+
     def test_build_validate_reuse_and_run(self):
         with patch.dict(os.environ, {"PYTHONPATH": str(self.root)}):
             cutout, center, redshift = prepare_seedz_cutout(
