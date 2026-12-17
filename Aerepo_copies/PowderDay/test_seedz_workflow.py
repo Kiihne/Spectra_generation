@@ -91,8 +91,11 @@ class SeedzWorkflowTest(unittest.TestCase):
         (package / "front_ends").mkdir(parents=True)
         (package / "__init__.py").write_text(
             "import sys\nsys.path.insert(0, sys.argv[1])\n"
-            "__import__(sys.argv[2])\n__import__(sys.argv[3])\n"
+            "par = __import__(sys.argv[2])\n__import__(sys.argv[3])\n"
+            "par.pd_source_dir\n"
         )
+        (self.root / "stub_repo" / "parameters_master.py").write_text("PAH = False\n")
+        (self.root / "stub_repo" / "parameters_model.py").write_text("TCMB = 2.73\n")
         (package / "config.py").write_text("par = None\n")
         (package / "front_ends" / "__init__.py").write_text("")
         (package / "front_ends" / "arepo2pd.py").write_text(

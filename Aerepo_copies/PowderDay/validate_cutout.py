@@ -58,10 +58,12 @@ def validate_reader(path, repo):
     sys.path.insert(0, os.path.abspath(repo))
     # Importing powderday runs ASCIItools, which reads <param_dir> <master> <model> from sys.argv.
     with tempfile.TemporaryDirectory(prefix='pd_validate_') as param_dir:
-        with open(os.path.join(param_dir, 'pd_validate_master.py'), 'w') as f:
-            f.write('add_neb_emission = False\nuse_cloudy_tables = True\n')
-        with open(os.path.join(param_dir, 'pd_validate_model.py'), 'w') as f:
-            f.write('x_cent = y_cent = z_cent = 0.0\n')
+        # Powderday modules read many cfg.par values at import, so start from the checkout's own templates.
+        for name, extra in (('master', 'pd_source_dir = %r\nadd_neb_emission = False\n' % (os.path.abspath(repo) + os.sep)),
+                            ('model', '')):
+            template = os.path.join(os.path.abspath(repo), 'parameters_%s.py' % name)
+            with open(template) as src, open(os.path.join(param_dir, 'pd_validate_%s.py' % name), 'w') as dst:
+                dst.write(src.read() + '\n' + extra)
         saved_argv = sys.argv
         sys.argv = [saved_argv[0], param_dir, 'pd_validate_master', 'pd_validate_model']
         try:
